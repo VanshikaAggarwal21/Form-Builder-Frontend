@@ -1,69 +1,155 @@
-# React + TypeScript + Vite
+# React + Redux Form Builder
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A dynamic form builder built with React, TypeScript, MUI, and Redux Toolkit. All data persists to localStorage (no backend).
 
-Currently, two official plugins are available:
+## Tech stack
+- React + TypeScript (Vite)
+- Redux Toolkit + React Redux
+- React Router
+- MUI (Material UI)
+- expr-eval (safe expression evaluation for derived fields)
+- dayjs (date parsing/utilities)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Getting started
+1) Requirements
+- Node.js 18+ (works with 22.x as well)
 
-## Expanding the ESLint configuration
+2) Install & run
+```bash
+npm install
+npm run dev
+```
+The app starts at `http://localhost:5173`.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      ...tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      ...tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      ...tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+3) Build
+```bash
+npm run build
+npm run preview
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Scripts
+- `npm run dev`: start dev server
+- `npm run build`: type-check and build
+- `npm run preview`: preview the production build
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Folder structure (key files)
 ```
+src/
+  pages/
+    CreatePage.tsx     # Form builder
+    PreviewPage.tsx    # Preview form(s); list view and per-form preview
+    MyFormsPage.tsx    # Saved forms
+  components/
+    RenderedField.tsx  # Field renderer for Preview
+  store/
+    builderSlice.ts    # In-progress builder schema
+    savedFormsSlice.ts # Saved forms list
+    store.ts           # Redux store
+  types/
+    form.ts            # Strongly typed schema definitions
+  utils/
+    derived.ts         # Derived field computation (expr-eval)
+    validation.ts      # Validation rules
+    localStorage.ts    # Saved forms persistence
+    lastValues.ts      # Last submitted values per form
+    lastActiveForm.ts  # Last active form id routing helper
+  App.tsx, main.tsx
+```
+
+## Core concepts
+
+### Form schema
+- A form is a list of fields. Each field has:
+  - `id`, `name`, `label`, `type`, `placeholder`, `defaultValue`
+  - `validations`: `required`, `minLength`, `maxLength`, `email`, `passwordRule`
+  - `options`: for `select`/`radio`
+  - `derived`: `isDerived`, `parentFieldIds`, `formula`
+
+### Supported field types
+- `text`, `number`, `textarea`, `select`, `radio`, `checkbox`, `date`
+
+### Validations
+- Required, min/max length, email format, and a simple password rule (>= 8 chars and contains a number). Errors show in Preview on submit.
+
+### Derived fields
+- Toggle "Is Derived" to compute a field from other fields. The field becomes read-only in Preview.
+- Select parent field(s) and write a formula referencing the parents by their field `name`.
+- Helper functions available in formulas:
+  - `ageFromDob(dateStr)` → number. Accepts `YYYY-MM-DD`, `MM/DD/YYYY`, `DD/MM/YYYY`.
+  - `now()` → timestamp in ms
+  - `msInYear` → 31,557,600,000
+- Examples:
+  - Age from DOB: `ageFromDob(dob)`
+  - Amount: `price * qty`
+  - Full name: `first + " " + last`
+
+Note: The evaluator also exposes all fields by `name` to the formula scope as a fallback, but you should still select explicit parent fields to make intent clear.
+
+## App flow walkthrough
+
+### 1) Create a form (`/create`)
+- Add fields via the toolbar.
+- Configure each field (label, name, placeholder, default value, validations).
+- For `select`/`radio`, manage options.
+- For derived fields:
+  1. Toggle "Is Derived" ON.
+  2. Select parent fields.
+  3. Enter formula (e.g., `ageFromDob(dob)`).
+- Reorder fields with up/down arrows.
+- Delete fields with the trash icon.
+- Save form:
+  - You’ll be prompted for a form name.
+  - The full form schema is saved to localStorage and appears in My Forms.
+
+### 2) Preview list (`/preview`)
+- Visiting `/preview` shows a list of all saved forms (name + creation time).
+- Click a form to open its preview.
+
+### 3) Preview a specific form (`/preview/:formId`)
+- Renders the chosen form exactly as an end user would see it.
+- Behaviors:
+  - Inputs are editable.
+  - Derived fields are read-only and update live as their parents change.
+  - Submit validates all fields and, on success, saves the latest values (for this form) to localStorage. These values are auto-loaded the next time you preview the same form.
+
+### 4) My Forms (`/myforms`)
+- Shows all saved forms with name and creation date.
+- Open a form’s preview or delete it from here.
+
+## Persistence (localStorage)
+- Saved forms list: `formBuilder.forms.v1`
+  - Array of saved form objects `{ id, name, createdAt, fields }`.
+- Last values per form on successful submit: `formBuilder.lastValues.v1`
+  - Map: `{ [formId]: { [fieldName]: value } }`
+- Last active form id (used for optional routing helpers): `formBuilder.lastActiveFormId.v1`
+
+## Type-specific defaults
+- Builder enforces type-appropriate defaults:
+  - `checkbox`: default is boolean toggle
+  - `number`: numeric input; saved as number
+  - `date`: `YYYY-MM-DD`
+  - `select`/`radio`: default is one of the defined option values
+
+## Troubleshooting
+- Blank `/preview` page:
+  - Make sure you have saved forms; `/preview` lists them. If none, build a form in `/create` and save.
+- Derived value not updating:
+  - Ensure the formula references the exact field `name` (not the label).
+  - Check that parent fields are selected under "Select Parent Fields".
+  - For DOB-based age, the DOB must be a valid date (browser date input enforces `YYYY-MM-DD`).
+- Clear last values for all forms (e.g., if the saved shape changed during development):
+```js
+localStorage.removeItem('formBuilder.lastValues.v1')
+```
+- Clear saved forms (CAUTION: removes all schemas):
+```js
+localStorage.removeItem('formBuilder.forms.v1')
+```
+
+## Notes & limits
+- There is no backend; everything persists in the browser.
+- Derived fields are computed client-side and are read-only in Preview.
+- The password rule is intentionally simple for demo purposes.
+
+## License
+MIT (or as per your organization’s policy)
